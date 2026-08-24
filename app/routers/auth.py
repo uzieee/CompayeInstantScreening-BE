@@ -71,7 +71,7 @@ def disable_2fa(
 
 @router.post("/forgot-password")
 def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    import secrets, smtplib, email.mime.multipart as mp, email.mime.text as mt
+    import secrets, httpx
     from datetime import datetime, timedelta
     from app.config import settings
 
@@ -84,15 +84,10 @@ def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
         frontend_url = "https://frontend-production-d475.up.railway.app"
         reset_link = f"{frontend_url}/reset-password?token={token}"
+        name = user.full_name or user.email
 
-        if settings.SMTP_USER and settings.SMTP_PASSWORD:
+        if settings.RESEND_API_KEY:
             try:
-                msg = mp.MIMEMultipart("alternative")
-                msg["From"] = f"Complaye CIS <{settings.SMTP_USER}>"
-                msg["To"] = user.email
-                msg["Subject"] = "Reset your Complaye CIS password"
-
-                name = user.full_name or user.email
                 html = f"""
 <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto">
   <div style="background:#203864;padding:24px 32px">
@@ -114,14 +109,19 @@ def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
     </p>
   </div>
 </div>"""
-                plain = f"Reset your Complaye CIS password:\n{reset_link}\n\nLink expires in 1 hour."
-                msg.attach(mt.MIMEText(plain, "plain"))
-                msg.attach(mt.MIMEText(html, "html"))
-
-                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as srv:
-                    srv.starttls()
-                    srv.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-                    srv.sendmail(settings.SMTP_USER, user.email, msg.as_string())
+                httpx.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                             "Content-Type": "application/json"},
+                    json={
+                        "from": f"Complaye CIS <{settings.EMAIL_FROM}>",
+                        "to": [user.email],
+                        "subject": "Reset your Complaye CIS password",
+                        "html": html,
+                        "text": f"Reset your Complaye CIS password:\n{reset_link}\n\nLink expires in 1 hour.",
+                    },
+                    timeout=10,
+                )
             except Exception:
                 pass  # Never expose email errors to caller
 

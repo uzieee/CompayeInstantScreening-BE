@@ -1,12 +1,6 @@
 """Generate PDF compliance reports and send them by email."""
 from __future__ import annotations
 from datetime import datetime
-from io import BytesIO
-import smtplib
-import email.mime.multipart as mp
-import email.mime.base as mb
-import email.mime.text as mt
-from email import encoders
 
 try:
     from fpdf import FPDF
@@ -141,14 +135,15 @@ def generate_pdf_report(session, user) -> bytes:
 
 
 async def send_report_email(to: str, session, pdf_bytes: bytes, sender_name: str = "Complaye CIS") -> None:
-    """Send a PDF compliance report by email (TC-RPT-03)."""
+    """Send a PDF compliance report by email via Resend (TC-RPT-03)."""
+    import httpx, base64
     from app.config import settings
-    if not settings.SMTP_USER or not settings.SMTP_PASSWORD:
-        raise ValueError("SMTP credentials not configured (SMTP_USER / SMTP_PASSWORD env vars missing)")
+    if not settings.RESEND_API_KEY:
+        raise ValueError("RESEND_API_KEY env var not configured")
 
     overall = "HIT" if session.hit_count else ("POSSIBLE MATCH" if session.possible_count else "CLEAR")
     subject = f"CIS Compliance Report — {session.query_name} [{overall}]"
-    body = (
+    text_body = (
         f"Please find attached the Complaye Instant Screening compliance report for:\n\n"
         f"  Entity:  {session.query_name}\n"
         f"  Result:  {overall}\n"
@@ -158,22 +153,22 @@ async def send_report_email(to: str, session, pdf_bytes: bytes, sender_name: str
         f"This report is confidential and for compliance purposes only."
     )
 
-    msg = mp.MIMEMultipart()
-    msg["From"] = f"Complaye CIS <{settings.SMTP_USER}>"
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.attach(mt.MIMEText(body, "plain"))
-
-    attachment = mb.MIMEBase("application", "pdf")
-    attachment.set_payload(pdf_bytes)
-    encoders.encode_base64(attachment)
-    attachment.add_header("Content-Disposition", f"attachment; filename=CIS_Report_{str(session.id)[:8]}.pdf")
-    msg.attach(attachment)
-
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-        server.starttls()
-        server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-        server.sendmail(settings.SMTP_USER, to, msg.as_string())
+    httpx.post(
+        "https://api.resend.com/emails",
+        headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                 "Content-Type": "application/json"},
+        json={
+            "from": f"Complaye CIS <{settings.EMAIL_FROM}>",
+            "to": [to],
+            "subject": subject,
+            "text": text_body,
+            "attachments": [{
+                "filename": f"CIS_Report_{str(session.id)[:8]}.pdf",
+                "content": base64.b64encode(pdf_bytes).decode(),
+            }],
+        },
+        timeout=15,
+    )
 
 
 def _text_fallback(session, user) -> bytes:
