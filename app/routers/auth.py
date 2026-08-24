@@ -71,12 +71,79 @@ def disable_2fa(
 
 @router.post("/forgot-password")
 def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    # Always return 200 to prevent email enumeration
+    import secrets, smtplib, email.mime.multipart as mp, email.mime.text as mt
+    from datetime import datetime, timedelta
+    from app.config import settings
+
     user = auth_service.get_user_by_email(db, data.email)
     if user:
-        # TODO: send reset email
-        pass
+        token = secrets.token_urlsafe(32)
+        user.password_reset_token = token
+        user.password_reset_expires = datetime.utcnow() + timedelta(hours=1)
+        db.commit()
+
+        frontend_url = "https://frontend-production-d475.up.railway.app"
+        reset_link = f"{frontend_url}/reset-password?token={token}"
+
+        if settings.SMTP_USER and settings.SMTP_PASSWORD:
+            try:
+                msg = mp.MIMEMultipart("alternative")
+                msg["From"] = f"Complaye CIS <{settings.SMTP_USER}>"
+                msg["To"] = user.email
+                msg["Subject"] = "Reset your Complaye CIS password"
+
+                name = user.full_name or user.email
+                html = f"""
+<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto">
+  <div style="background:#203864;padding:24px 32px">
+    <h1 style="color:#fff;margin:0;font-size:22px">COMPLAYE INSTANT SCREENING</h1>
+  </div>
+  <div style="padding:32px;background:#f8fafc;border:1px solid #e2e8f0">
+    <h2 style="color:#203864;margin-top:0">Reset your password</h2>
+    <p style="color:#475569">Hi {name},</p>
+    <p style="color:#475569">Click the button below to reset your password.
+       This link expires in <strong>1 hour</strong>.</p>
+    <a href="{reset_link}"
+       style="display:inline-block;background:#F75835;color:#fff;padding:14px 28px;
+              border-radius:6px;text-decoration:none;font-weight:bold;margin:16px 0">
+      Reset Password
+    </a>
+    <p style="color:#94a3b8;font-size:12px;margin-top:24px">
+      If you didn't request this, ignore this email — your password won't change.<br>
+      Or copy this link: {reset_link}
+    </p>
+  </div>
+</div>"""
+                plain = f"Reset your Complaye CIS password:\n{reset_link}\n\nLink expires in 1 hour."
+                msg.attach(mt.MIMEText(plain, "plain"))
+                msg.attach(mt.MIMEText(html, "html"))
+
+                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as srv:
+                    srv.starttls()
+                    srv.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                    srv.sendmail(settings.SMTP_USER, user.email, msg.as_string())
+            except Exception:
+                pass  # Never expose email errors to caller
+
     return {"message": "If that email exists, a reset link has been sent"}
+
+
+@router.post("/reset-password")
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    from datetime import datetime
+    from passlib.context import CryptContext
+
+    user = db.query(User).filter(User.password_reset_token == data.token).first()
+    if not user or not user.password_reset_expires or user.password_reset_expires < datetime.utcnow():
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+
+    pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    user.hashed_password = pwd_ctx.hash(data.password)
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    db.commit()
+    return {"message": "Password reset successfully"}
 
 
 @router.get("/me", response_model=UserMeResponse)
