@@ -81,12 +81,15 @@ def screen_entity(
 
     all_names = list(name_map.keys())
 
-    # Pre-filter with WRatio to top 50 candidates, then apply composite scoring (TC-SCR-08)
+    # Pre-filter with WRatio to top 200 candidates, then apply composite scoring (TC-SCR-08)
+    # 200 instead of 50 to avoid missing entities with middle names (e.g. "Vladimir Putin"
+    # → "Vladimir Vladimirovich PUTIN" scores lower in WRatio pre-filter with many candidates)
     prefilter = process.extract(
         norm_query,
         all_names,
         scorer=fuzz.WRatio,
-        limit=50,
+        limit=200,
+        score_cutoff=40,
     ) if all_names else []
 
     # Deduplicate by entity id, keep highest composite score

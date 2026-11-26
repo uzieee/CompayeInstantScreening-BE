@@ -167,10 +167,14 @@ def download_report(
     if not s:
         raise HTTPException(404, "Session not found")
     pdf_bytes = generate_pdf_report(s, current_user)
+    from datetime import datetime
+    date_str = datetime.utcnow().strftime("%Y%m%d")
+    safe_name = "".join(c if c.isalnum() else "_" for c in (s.query_name or "entity"))[:30]
+    filename = f"CIS_{date_str}_{safe_name}.pdf"
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=CIS_Report_{session_id[:8]}.pdf"},
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 
