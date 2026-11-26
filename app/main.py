@@ -12,7 +12,7 @@ import app.models.audit     # noqa
 import app.models.sanctions # noqa
 import app.models.screening # noqa
 
-from app.routers import auth, dashboard, screening, audit, collector, users, admin
+from app.routers import auth, dashboard, screening, audit, collector, users, admin, maritime
 
 
 def _run_migrations():
@@ -129,6 +129,7 @@ app.include_router(audit.router,      prefix=PREFIX)
 app.include_router(collector.router,  prefix=PREFIX)
 app.include_router(users.router,      prefix=PREFIX)
 app.include_router(admin.router,      prefix=PREFIX)
+app.include_router(maritime.router,   prefix=PREFIX)
 
 
 @app.get("/api/health")
