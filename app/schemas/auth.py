@@ -20,6 +20,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     requires_2fa: bool = False
     temp_token: Optional[str] = None
+    is_first_login: bool = False
 
 
 class TwoFAVerifyRequest(BaseModel):

@@ -86,9 +86,7 @@ def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
         reset_link = f"{frontend_url}/reset-password?token={token}"
         name = user.full_name or user.email
 
-        if settings.RESEND_API_KEY:
-            try:
-                html = f"""
+        html = f"""
 <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto">
   <div style="background:#203864;padding:24px 32px">
     <h1 style="color:#fff;margin:0;font-size:22px">COMPLAYE INSTANT SCREENING</h1>
@@ -109,6 +107,11 @@ def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
     </p>
   </div>
 </div>"""
+        text_body = f"Reset your Complaye CIS password:\n{reset_link}\n\nLink expires in 1 hour."
+        subject = "Reset your Complaye CIS password"
+
+        if settings.RESEND_API_KEY:
+            try:
                 httpx.post(
                     "https://api.resend.com/emails",
                     headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}",
@@ -116,14 +119,33 @@ def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
                     json={
                         "from": f"Complaye CIS <{settings.EMAIL_FROM}>",
                         "to": [user.email],
-                        "subject": "Reset your Complaye CIS password",
+                        "subject": subject,
                         "html": html,
-                        "text": f"Reset your Complaye CIS password:\n{reset_link}\n\nLink expires in 1 hour.",
+                        "text": text_body,
                     },
                     timeout=10,
                 )
             except Exception:
-                pass  # Never expose email errors to caller
+                pass
+        elif settings.SMTP_HOST and settings.SMTP_USER:
+            try:
+                import smtplib
+                from email.mime.multipart import MIMEMultipart
+                from email.mime.text import MIMEText
+                msg = MIMEMultipart("alternative")
+                msg["Subject"] = subject
+                msg["From"] = f"Complaye CIS <{settings.EMAIL_FROM or settings.SMTP_USER}>"
+                msg["To"] = user.email
+                msg.attach(MIMEText(text_body, "plain"))
+                msg.attach(MIMEText(html, "html"))
+                smtp_cls = smtplib.SMTP_SSL if not settings.SMTP_USE_TLS else smtplib.SMTP
+                with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT) as s:
+                    if settings.SMTP_USE_TLS:
+                        s.starttls()
+                    s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                    s.sendmail(settings.EMAIL_FROM or settings.SMTP_USER, [user.email], msg.as_string())
+            except Exception:
+                pass
 
     return {"message": "If that email exists, a reset link has been sent"}
 

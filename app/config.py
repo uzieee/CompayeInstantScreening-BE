@@ -20,9 +20,16 @@ class Settings(BaseSettings):
     # 2FA
     TOTP_ISSUER: str = "Complaye CIS"
 
-    # Email (Resend)
+    # Email (Resend — preferred)
     RESEND_API_KEY: str = ""
-    EMAIL_FROM: str = "onboarding@resend.dev"
+    EMAIL_FROM: str = "noreply@complayeconsulting.com"
+
+    # Email (SMTP fallback — used when RESEND_API_KEY is empty)
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
 
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000", "https://frontend-production-d475.up.railway.app"]

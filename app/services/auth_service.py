@@ -59,7 +59,7 @@ def register_user(db: Session, data: RegisterRequest) -> User:
     return user
 
 
-def authenticate_user(db: Session, email: str, password: str) -> User:
+def authenticate_user(db: Session, email: str, password: str) -> tuple["User", bool]:
     user = get_user_by_email(db, email)
     if not user or not verify_password(password, user.hashed_password):
         raise HTTPException(
@@ -68,22 +68,24 @@ def authenticate_user(db: Session, email: str, password: str) -> User:
         )
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account suspended")
+    is_first_login = user.last_login is None
     user.last_login = datetime.utcnow()
     db.commit()
-    return user
+    return user, is_first_login
 
 
 def login(db: Session, email: str, password: str) -> dict:
-    user = authenticate_user(db, email, password)
+    user, is_first_login = authenticate_user(db, email, password)
 
     if user.two_factor_enabled:
         return {
             "requires_2fa": True,
             "temp_token": create_temp_token(str(user.id)),
+            "is_first_login": is_first_login,
         }
 
     token = create_access_token({"sub": str(user.id), "tenant": str(user.tenant_id), "role": user.role})
-    return {"access_token": token, "token_type": "bearer", "requires_2fa": False}
+    return {"access_token": token, "token_type": "bearer", "requires_2fa": False, "is_first_login": is_first_login}
 
 
 def verify_2fa(db: Session, temp_token: str, code: str) -> dict:
