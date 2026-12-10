@@ -57,24 +57,22 @@ def collect(db: Session) -> dict:
         for addr in list(entry.iter(f"{{{NS}}}address")) or list(entry.iter("address")):
             country = (addr.get("countryIso2Code") or addr.get("countryDescription") or "")[:200]; break
 
-        # Date of birth
+        # Date of birth + place of birth (both on the <birthdate> element in EU XML)
         dob = ""
-        for bd in list(entry.iter(f"{{{NS}}}birthdate")) or list(entry.iter("birthdate")):
-            dob = (bd.get("birthdate") or bd.get("date") or bd.text or "").strip()[:50]
-            if dob:
-                break
-
-        # Place of birth
         pob = ""
-        for bp in list(entry.iter(f"{{{NS}}}birthplace")) or list(entry.iter("birthplace")):
-            pob = (bp.get("city") or bp.get("place") or bp.text or "").strip()[:200]
-            country_pob = (bp.get("countryIso2Code") or bp.get("countryDescription") or "").strip()
-            if country_pob and pob:
-                pob = f"{pob}, {country_pob}"
-            elif country_pob:
-                pob = country_pob
-            if pob:
-                break
+        for bd in list(entry.iter(f"{{{NS}}}birthdate")) or list(entry.iter("birthdate")):
+            if not dob:
+                dob = (bd.get("birthdate") or bd.get("date") or bd.text or "").strip()[:50]
+            if not pob:
+                city = (bd.get("city") or bd.get("place") or "").strip()
+                country_pob = (bd.get("countryDescription") or bd.get("countryIso2Code") or "").strip()
+                if city and country_pob:
+                    pob = f"{city}, {country_pob}"
+                elif city:
+                    pob = city
+                elif country_pob:
+                    pob = country_pob
+                pob = pob[:200]
 
         # Reason / listing text
         reason = ""
