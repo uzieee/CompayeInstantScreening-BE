@@ -188,6 +188,7 @@ def _session_to_response(s: ScreeningSession) -> dict:
 
     results = []
     for r in (s.results or []):
+        detail = r.match_detail or {}
         results.append({
             "id": str(r.id),
             "score": r.score,
@@ -197,7 +198,14 @@ def _session_to_response(s: ScreeningSession) -> dict:
             "type": r.matched_type,
             "country": r.matched_country,
             "program": r.matched_program,
-            "detail": r.match_detail or {},
+            "date_of_birth": detail.get("date_of_birth"),
+            "place_of_birth": detail.get("place_of_birth"),
+            "aliases": detail.get("aliases") or [],
+            "reason": detail.get("reason"),
+            "passport_number": detail.get("passport_number"),
+            "national_id": detail.get("national_id"),
+            "related_entities": detail.get("aliases") or [],
+            "detail": detail,
         })
 
     return {

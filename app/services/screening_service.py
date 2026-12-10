@@ -13,8 +13,8 @@ from app.collectors.base import normalize_name
 from app.services.ai_service import generate_risk_narrative
 
 # Score thresholds
-HIT_THRESHOLD      = 88
-POSSIBLE_THRESHOLD = 72
+HIT_THRESHOLD      = 85
+POSSIBLE_THRESHOLD = 68
 
 
 def _classify(score: float) -> MatchResult:
