@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
 from app.database import get_db
-from app.utils.security import get_current_user
+from app.routers.deps import get_current_user
 from app.services import maritime_service
 
 router = APIRouter(prefix="/maritime", tags=["maritime"])
