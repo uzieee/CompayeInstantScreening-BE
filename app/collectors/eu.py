@@ -57,6 +57,30 @@ def collect(db: Session) -> dict:
         for addr in list(entry.iter(f"{{{NS}}}address")) or list(entry.iter("address")):
             country = (addr.get("countryIso2Code") or addr.get("countryDescription") or "")[:200]; break
 
+        # Date of birth
+        dob = ""
+        for bd in list(entry.iter(f"{{{NS}}}birthdate")) or list(entry.iter("birthdate")):
+            dob = (bd.get("birthdate") or bd.get("date") or bd.text or "").strip()[:50]
+            if dob:
+                break
+
+        # Place of birth
+        pob = ""
+        for bp in list(entry.iter(f"{{{NS}}}birthplace")) or list(entry.iter("birthplace")):
+            pob = (bp.get("city") or bp.get("place") or bp.text or "").strip()[:200]
+            country_pob = (bp.get("countryIso2Code") or bp.get("countryDescription") or "").strip()
+            if country_pob and pob:
+                pob = f"{pob}, {country_pob}"
+            elif country_pob:
+                pob = country_pob
+            if pob:
+                break
+
+        # Reason / listing text
+        reason = ""
+        for rem in list(entry.iter(f"{{{NS}}}remark")) or list(entry.iter("remark")):
+            reason = (rem.text or "").strip()[:1000]; break
+
         program = "EU Financial Sanctions"
         raw = json.dumps({"uid": uid, "name": full_name, "type": etype})
 
@@ -65,12 +89,17 @@ def collect(db: Session) -> dict:
             existing.name = normalize_name(full_name)
             existing.name_original = full_name
             existing.aliases = [normalize_name(a) for a in aliases]
+            existing.date_of_birth = dob or existing.date_of_birth
+            existing.place_of_birth = pob or existing.place_of_birth
+            existing.country = country or existing.country
+            existing.reason = reason or existing.reason
         else:
             db.add(SanctionedEntity(
                 source="EU", source_id=uid, entity_type=etype,
                 name=normalize_name(full_name), name_original=full_name,
                 aliases=[normalize_name(a) for a in aliases],
-                country=country, program=program, raw_data=raw,
+                country=country, date_of_birth=dob, place_of_birth=pob,
+                reason=reason, program=program, raw_data=raw,
             ))
         count += 1
 

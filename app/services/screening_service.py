@@ -148,9 +148,12 @@ def screen_entity(
                 "program": entity.program,
                 "country": entity.country or entity.nationality,
                 "date_of_birth": entity.date_of_birth,
+                "place_of_birth": entity.place_of_birth,
                 "aliases": entity.aliases or [],
                 "source_id": entity.source_id,
                 "reason": entity.reason,
+                "passport_number": entity.passport_number,
+                "national_id": entity.national_id,
             }
 
         result = ScreeningResult(

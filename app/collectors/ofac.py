@@ -55,6 +55,11 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
         for dob_el in list(entry.iter(_tag("dateOfBirth"))) or list(entry.iter("dateOfBirth")):
             dob = (dob_el.text or "").strip(); break
 
+        # Place of birth
+        pob = ""
+        for pob_el in list(entry.iter(_tag("placeOfBirth"))) or list(entry.iter("placeOfBirth")):
+            pob = (pob_el.text or "").strip()[:200]; break
+
         # Nationality
         nationality = ""
         for cit in list(entry.iter(_tag("citizenship"))) or list(entry.iter("citizenship")):
@@ -82,6 +87,7 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
             existing.aliases = [normalize_name(a) for a in aliases]
             existing.entity_type = sdn_type or "entity"
             existing.date_of_birth = dob
+            existing.place_of_birth = pob
             existing.nationality = nationality
             existing.program = "; ".join(programs)
             existing.raw_data = raw
@@ -94,6 +100,7 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
                 name_original=full_name,
                 aliases=[normalize_name(a) for a in aliases],
                 date_of_birth=dob,
+                place_of_birth=pob,
                 nationality=nationality,
                 program="; ".join(programs),
                 raw_data=raw,

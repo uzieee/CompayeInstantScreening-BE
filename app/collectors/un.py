@@ -31,12 +31,9 @@ def collect(db: Session) -> dict:
 
         aliases = []
         for aka in individual.iter("ALIAS"):
-            a = " ".join(filter(None, [
-                (aka.find("QUALITY") and aka.find("QUALITY").text or ""),
-                (aka.find("ALIAS_NAME") and aka.find("ALIAS_NAME").text or ""),
-            ])).strip()
-            if a:
-                aliases.append(a)
+            an = aka.find("ALIAS_NAME")
+            if an is not None and an.text:
+                aliases.append(an.text.strip())
 
         dob = t("DATE1") or t("DATE_OF_BIRTH")
         nationality_el = individual.find("NATIONALITY")
