@@ -62,7 +62,12 @@ async def get_vessel_ais(
 
     ais = await maritime_service.fetch_ais_position(imo)
     if not ais:
-        raise HTTPException(status_code=404, detail="AIS data not available")
+        # Return tracking links even if AIS live data unavailable
+        return {
+            "imo": imo,
+            "marinetraffic_url": f"https://www.marinetraffic.com/en/ais/details/ships/imo:{imo}",
+            "note": "Live AIS requires MarineTraffic API subscription.",
+        }
     return ais
 
 

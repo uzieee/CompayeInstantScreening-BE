@@ -70,6 +70,25 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
             if nationality:
                 break
 
+        # Vessel-specific: IMO number and flag (from <idList>)
+        vessel_imo = ""
+        vessel_flag = ""
+        country = ""
+        for id_el in list(entry.iter(_tag("id"))) or list(entry.iter("id")):
+            id_type = (_t(id_el, "idType") or "").lower()
+            id_val  = (_t(id_el, "idNumber") or "").strip()
+            if "imo" in id_type and id_val:
+                vessel_imo = id_val[:50]
+            elif "flag" in id_type and id_val:
+                vessel_flag = id_val[:100]
+            elif "vessel" in id_type and "registration" in id_type and id_val:
+                vessel_flag = id_val[:100]
+        # Country from <addressList>
+        for addr in list(entry.iter(_tag("address"))) or list(entry.iter("address")):
+            c_el = addr.find(_tag("country")) or addr.find("country")
+            if c_el is not None and c_el.text:
+                country = c_el.text.strip()[:200]; break
+
         raw = json.dumps({
             "uid": uid, "name": full_name, "type": sdn_type,
             "programs": programs, "aliases": aliases,
@@ -89,8 +108,11 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
             existing.date_of_birth = dob
             existing.place_of_birth = pob
             existing.nationality = nationality
+            existing.country = country or existing.country
             existing.program = "; ".join(programs)
             existing.raw_data = raw
+            if vessel_imo: existing.vessel_imo = vessel_imo
+            if vessel_flag: existing.vessel_flag = vessel_flag
         else:
             db.add(SanctionedEntity(
                 source=source,
@@ -102,6 +124,9 @@ def _parse_ofac_xml(xml_bytes: bytes, db: Session, source: str = "OFAC") -> int:
                 date_of_birth=dob,
                 place_of_birth=pob,
                 nationality=nationality,
+                country=country,
+                vessel_imo=vessel_imo or None,
+                vessel_flag=vessel_flag or None,
                 program="; ".join(programs),
                 raw_data=raw,
             ))

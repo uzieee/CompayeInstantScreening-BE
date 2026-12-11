@@ -41,22 +41,44 @@ def search_vessels_by_name(db: Session, name: str, limit: int = 50) -> list[dict
     rows = (
         db.query(SanctionedEntity)
         .filter(
-            SanctionedEntity.entity_type == "vessel",
+            or_(
+                SanctionedEntity.entity_type == "vessel",
+                SanctionedEntity.entity_type == "Vessel",
+            ),
             func.lower(SanctionedEntity.name).like(name_lower),
         )
         .limit(limit)
         .all()
     )
+    # Also search all entities if no vessel-type results (some sources store vessels as "entity")
+    if not rows:
+        rows = (
+            db.query(SanctionedEntity)
+            .filter(func.lower(SanctionedEntity.name).like(name_lower))
+            .filter(
+                or_(
+                    SanctionedEntity.vessel_imo.isnot(None),
+                    func.lower(SanctionedEntity.name).like("%vessel%"),
+                    func.lower(SanctionedEntity.name).like("%ship%"),
+                    func.lower(SanctionedEntity.name).like("%tanker%"),
+                )
+            )
+            .limit(limit)
+            .all()
+        )
     return [_entity_to_dict(r) for r in rows]
 
 
 def search_vessel_by_imo(db: Session, imo: str) -> list[dict]:
     """Return all sanctioned entries that carry the given IMO number."""
+    imo_clean = imo.strip().lstrip("0")
     rows = (
         db.query(SanctionedEntity)
         .filter(
-            SanctionedEntity.entity_type == "vessel",
-            SanctionedEntity.vessel_imo == imo.strip(),
+            or_(
+                SanctionedEntity.vessel_imo == imo.strip(),
+                SanctionedEntity.vessel_imo == imo_clean,
+            )
         )
         .all()
     )
@@ -112,19 +134,22 @@ def get_vessel_owners(db: Session, vessel_id: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 async def fetch_ais_position(imo: str) -> dict | None:
-    """
-    Attempt to retrieve live AIS position from the free VesselFinder public API.
-    Returns None on any failure — callers should treat enrichment as optional.
-    """
+    """Return AIS tracking links for the given IMO number."""
     try:
-        url = f"https://www.marinetraffic.com/en/ais/details/ships/imo:{imo}"
-        # We provide the MarineTraffic deep-link; actual position data via their
-        # free tier is unavailable without an API key, so we return the link.
+        imo_clean = imo.strip()
         return {
-            "imo": imo,
-            "marinetraffic_url": url,
-            "note": "Live AIS position requires a MarineTraffic API subscription. "
-                    "Click the link to view real-time position on MarineTraffic.",
+            "imo": imo_clean,
+            "marinetraffic_url": f"https://www.marinetraffic.com/en/ais/details/ships/imo:{imo_clean}",
+            "vesselfinder_url": f"https://www.vesselfinder.com/vessels?name={imo_clean}",
+            "imo_gisis_url": f"https://gisis.imo.org/Public/Ships/Default.aspx",
+            "equasis_url": "https://www.equasis.org/EquasisWeb/public/HomePage",
+            "note": "Live AIS position: click MarineTraffic or VesselFinder link above. "
+                    "Full ownership details: Equasis (free registration required).",
+            "tracking_providers": [
+                {"name": "MarineTraffic", "url": f"https://www.marinetraffic.com/en/ais/details/ships/imo:{imo_clean}", "free": False},
+                {"name": "VesselFinder", "url": f"https://www.vesselfinder.com/vessels?name={imo_clean}", "free": True},
+                {"name": "IMO GISIS", "url": "https://gisis.imo.org/Public/Ships/Default.aspx", "free": True},
+            ],
         }
     except Exception:
         return None
