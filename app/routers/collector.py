@@ -20,22 +20,31 @@ ALL_COLLECTORS = [
 ]
 
 
-def _run_all(db: Session):
+def _clear_hash(db: Session, source: str):
+    """Clear the stored hash for a source so next sync forces a full re-parse."""
+    from sqlalchemy import text
+    db.execute(text("DELETE FROM datasource_hashes WHERE source ILIKE :s"), {"s": f"%{source}%"})
+    db.commit()
+
+
+def _run_all(db: Session, force: bool = False):
     results = {}
     for name, fn in ALL_COLLECTORS:
         try:
+            if force:
+                _clear_hash(db, name)
             results[name] = fn(db)
         except Exception as e:
             results[name] = {"error": str(e)}
     return results
 
 
-def _run_all_background():
+def _run_all_background(force: bool = False):
     """Background-safe version that creates its own DB session."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:
-        _run_all(db)
+        _run_all(db, force=force)
     finally:
         db.close()
 
@@ -44,11 +53,12 @@ def _run_all_background():
 def trigger_collection(
     background_tasks: BackgroundTasks,
     source: str = "all",
+    force: bool = False,
     current_user: User = Depends(require_roles("super_admin", "tenant_admin")),
 ):
-    """Trigger sanctions list download in the background."""
-    background_tasks.add_task(_run_all_background)
-    return {"message": "Collection started in background", "source": source}
+    """Trigger sanctions list download in the background. Pass force=true to bypass hash check."""
+    background_tasks.add_task(_run_all_background, force)
+    return {"message": "Collection started in background", "source": source, "force": force}
 
 
 @router.post("/run/sync")
