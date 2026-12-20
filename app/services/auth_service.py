@@ -61,10 +61,15 @@ def register_user(db: Session, data: RegisterRequest) -> User:
 
 def authenticate_user(db: Session, email: str, password: str) -> tuple["User", bool]:
     user = get_user_by_email(db, email)
-    if not user or not verify_password(password, user.hashed_password):
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
+            detail="No account found with that email address",
+        )
+    if not verify_password(password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect password",
         )
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account suspended")
